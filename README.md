@@ -14,7 +14,8 @@ Aplicación web para administrar el gimnasio: socios, membresías, pagos con com
 | **Pagos** | Registro de pagos (efectivo, transferencia, Nequi, Daviplata, tarjeta), cálculo automático del nuevo vencimiento, comprobante imprimible con número consecutivo, totales por método y por mes. |
 | **Planes** | Día, semana, mensual, trimestral, semestral y anual (precios de ejemplo, edítalos). |
 | **Clases** | Horario semanal con entrenador, duración y cupo. |
-| **Ajustes** | Nombre del gimnasio, días de aviso, respaldo/restauración en JSON, exportación a CSV (compatible con Excel) y datos de ejemplo. |
+| **Tienda** | Inventario y ventas de suplementos, ropa (con tallas), accesorios, bebidas y snacks. Productos con variante, precio, costo y stock mínimo; entrada de mercancía y ajuste de stock; ventas con varios productos, a un socio o de mostrador, con comprobante VT-0001; anular una venta devuelve el stock; historial de movimientos; alertas de stock bajo en Inicio. |
+| **Ajustes** | Nombre del gimnasio, días de aviso, respaldo/restauración en JSON, exportación a CSV (socios, pagos, asistencia, productos y ventas; compatible con Excel) y datos de ejemplo (los productos y precios de ejemplo son ficticios). |
 
 **Regla de vencimiento:** el vencimiento es el *último día válido*. Un plan de 30 días pagado hoy cubre hoy + 29 días. Si el socio renueva con días vigentes, los nuevos días se suman al final de su vencimiento actual; si ya venció, cuentan desde el día del pago.
 

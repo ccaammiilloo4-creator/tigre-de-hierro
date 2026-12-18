@@ -61,3 +61,31 @@ test('isBirthday y normalizeText', () => {
   assert.equal(Core.isBirthday('', '2026-12-17'), false);
   assert.equal(Core.normalizeText('José Ñandú'), 'jose nandu');
 });
+
+test('stockStatus', () => {
+  assert.equal(Core.stockStatus({ stock: 0, minStock: 3 }), 'agotado');
+  assert.equal(Core.stockStatus({ stock: -1, minStock: 3 }), 'agotado');
+  assert.equal(Core.stockStatus({ stock: 3, minStock: 3 }), 'bajo');
+  assert.equal(Core.stockStatus({ stock: 4, minStock: 3 }), 'ok');
+  assert.equal(Core.stockStatus({ stock: 1, minStock: 0 }), 'ok');
+});
+
+test('saleTotal y productLabel', () => {
+  assert.equal(Core.saleTotal([{ qty: 2, price: 55000 }, { qty: 1, price: 25000 }]), 135000);
+  assert.equal(Core.saleTotal([]), 0);
+  assert.equal(Core.productLabel({ name: 'Camiseta Tigre', variant: 'Talla M' }), 'Camiseta Tigre · Talla M');
+  assert.equal(Core.productLabel({ name: 'Gorra', variant: '' }), 'Gorra');
+});
+
+test('validateSale: stock, cantidades y líneas repetidas', () => {
+  const products = [{ id: 'a', name: 'Whey', stock: 3 }, { id: 'b', name: 'Camiseta', variant: 'M', stock: 1 }];
+  assert.equal(Core.validateSale([{ productId: 'a', qty: 3, price: 1000 }], products), '');
+  assert.match(Core.validateSale([{ productId: 'a', qty: 4, price: 1000 }], products), /No hay suficiente stock de Whey \(disponible: 3\)/);
+  // dos líneas del mismo producto se suman
+  assert.match(Core.validateSale([{ productId: 'a', qty: 2, price: 1 }, { productId: 'a', qty: 2, price: 1 }], products), /suficiente stock/);
+  assert.match(Core.validateSale([{ productId: 'b', qty: 2, price: 1 }], products), /Camiseta · M/);
+  assert.match(Core.validateSale([{ productId: 'a', qty: 0, price: 1 }], products), /mayor a 0/);
+  assert.match(Core.validateSale([{ productId: 'a', qty: 1.5, price: 1 }], products), /entero/);
+  assert.match(Core.validateSale([{ productId: 'zzz', qty: 1, price: 1 }], products), /ya no existe/);
+  assert.match(Core.validateSale([{ productId: 'a', qty: 1, price: -5 }], products), /precio/);
+});

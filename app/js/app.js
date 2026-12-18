@@ -6,7 +6,7 @@
   const view = () => $('#view');
 
   /* ───────── Estado de interfaz (se conserva entre pestañas) ───────── */
-  const ui = { mq: '', ms: 'all', cq: '', cmsg: '', payMonth: Core.today().slice(0, 7) };
+  const ui = { mq: '', ms: 'all', cq: '', cmsg: '', payMonth: Core.today().slice(0, 7), invTab: 'productos', invQ: '', invCat: 'all', saleMonth: Core.today().slice(0, 7) };
 
   const ICONS = {
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -15,6 +15,7 @@
     card: '<rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
     tag: '<path d="M3 12V4h8l10 10-8 8L3 12Z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    box: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
     sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -26,6 +27,7 @@
     { id: 'pagos', label: 'Pagos', icon: 'card', render: viewPayments },
     { id: 'planes', label: 'Planes', icon: 'tag', render: viewPlans },
     { id: 'clases', label: 'Clases', icon: 'calendar', render: viewClasses },
+    { id: 'inventario', label: 'Tienda', icon: 'box', render: viewInventory },
     { id: 'config', label: 'Ajustes', icon: 'sliders', render: viewSettings },
   ];
 
@@ -133,6 +135,9 @@
       const s = memberStatus(m);
       return s === 'por-vencer' || (s === 'vencido' && Core.diffDays(m.expires, t) <= 30);
     }).sort((a, b) => a.expires.localeCompare(b.expires));
+    const salesMonthList = Store.list('sales').filter((x) => x.date.startsWith(mk));
+    const salesMonth = salesMonthList.reduce((a, x) => a + x.total, 0);
+    const lowStock = Store.list('products').filter((x) => x.active && Core.stockStatus(x) !== 'ok').sort((a, b) => a.stock - b.stock);
     const birthdays = members.filter((m) => Core.isBirthday(m.birth, t));
     const dow = Core.parse(t).getDay();
     const todayClasses = Store.list('classes').filter((c) => (c.days || []).includes(dow)).sort((a, b) => a.time.localeCompare(b.time));
@@ -161,6 +166,7 @@
         ${kpi('Ingresos del mes', money(incomeMonth), pays.filter((p) => p.date.startsWith(mk)).length + ' pagos')}
         ${kpi('Asistencias hoy', todayAtt.length, 'personas han entrenado')}
         ${kpi('Nuevos del mes', newMonth, 'socios inscritos')}
+        ${kpi('Ventas de tienda', money(salesMonth), plural(salesMonthList.length, 'venta', 'ventas') + ' este mes')}
       </section>
 
       <div class="grid-2">
@@ -182,6 +188,12 @@
           ${todayAtt.length ? `<ul class="list compact">${todayAtt.slice(0, 6).map((a) => `<li class="row"><span class="time">${esc(a.time)}</span><span class="grow">${esc(a.memberName)}</span></li>`).join('')}</ul>` : empty('Todavía no hay ingresos hoy.')}
         </section>
       </div>
+
+      ${lowStock.length ? `<section class="card">
+        <h3>Productos por reponer <span class="count">${lowStock.length}</span></h3>
+        <ul class="list compact">${lowStock.slice(0, 6).map((x) => `<li class="row"><div class="grow"><strong>${esc(prodLabel(x))}</strong></div><span class="muted small">${x.stock} en stock</span>${stockBadge(x)}</li>`).join('')}</ul>
+        <p class="muted small more">${lowStock.length > 6 ? 'y ' + (lowStock.length - 6) + ' más · ' : ''}<a href="#/inventario">Ir al inventario</a></p>
+      </section>` : ''}
 
       <div class="grid-2">
         <section class="card"><h3>Ingresos por mes</h3>${bars(incomeBars, UI.compact)}</section>
@@ -225,7 +237,7 @@
       <fieldset class="fieldset"><legend>Plan inicial (opcional)</legend>
         <div class="two">
           ${field('Plan', `<select name="planId" data-onchange="newm-plan">${planOptions('', true)}</select>`)}
-          ${field('Monto', '<input name="amount" type="number" min="0" step="500" value="0">')}
+          ${field('Monto', '<input name="amount" type="number" min="0" step="50" value="0">')}
         </div>
         ${field('Método de pago', `<select name="method">${methodOptions('Efectivo')}</select>`)}
       </fieldset>` : field('Vencimiento (ajuste manual)', `<input name="expires" type="date" value="${esc(m.expires || '')}">`);
@@ -358,7 +370,7 @@
       ${field('Socio *', `<select name="memberId" required data-onchange="pay-update">${memberId ? '' : '<option value="">Selecciona un socio…</option>'}${members.map((m) => `<option value="${m.id}" ${m.id === memberId ? 'selected' : ''}>${esc(m.name)}${m.doc ? ' · ' + esc(m.doc) : ''}</option>`).join('')}</select>`)}
       <div class="two">
         ${field('Plan *', `<select name="planId" required data-onchange="pay-update">${planOptions(defaultPlan.id, false)}</select>`)}
-        ${field('Monto *', `<input name="amount" type="number" required min="0" step="500" value="${defaultPlan.price}">`)}
+        ${field('Monto *', `<input name="amount" type="number" required min="0" step="50" value="${defaultPlan.price}">`)}
       </div>
       <div class="two">
         ${field('Método', `<select name="method">${methodOptions('Efectivo')}</select>`)}
@@ -427,7 +439,7 @@
       ${field('Nombre *', `<input name="name" required maxlength="40" value="${esc(p.name || '')}" placeholder="Ej. Mensual">`)}
       <div class="two">
         ${field('Duración (días) *', `<input name="days" type="number" required min="1" max="1000" value="${esc(p.days || 30)}">`)}
-        ${field('Precio (COP) *', `<input name="price" type="number" required min="0" step="500" value="${esc(p.price || '')}">`)}
+        ${field('Precio (COP) *', `<input name="price" type="number" required min="0" step="50" value="${esc(p.price || '')}">`)}
       </div>
       <label class="check"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}> Plan activo (disponible para vender)</label>`, (d, dlg, fd) => {
       Store.upsert('plans', Object.assign({}, p, { name: d.name, days: parseInt(d.days, 10), price: Number(d.price), active: fd.has('active') }));
@@ -498,6 +510,8 @@
           <button class="btn" data-action="csv-members">Socios (CSV)</button>
           <button class="btn" data-action="csv-payments">Pagos (CSV)</button>
           <button class="btn" data-action="csv-attendance">Asistencias (CSV)</button>
+          <button class="btn" data-action="csv-products">Inventario (CSV)</button>
+          <button class="btn" data-action="csv-sales">Ventas (CSV)</button>
         </div>
       </section>
       <section class="card">
@@ -568,6 +582,7 @@
     }
     [['Funcional', 'Coach Carlos', '06:00', 60, 20, [1, 3, 5]], ['Spinning', 'Coach Ana', '18:00', 45, 15, [2, 4]], ['Boxeo', 'Coach Luis', '19:00', 60, 16, [1, 3]], ['Yoga', 'Coach Ana', '09:00', 60, 20, [6]], ['Pesas guiadas', 'Coach Carlos', '07:00', 60, 12, [2, 4, 6]]]
       .forEach(([name, coach, time, duration, capacity, days]) => Store.upsert('classes', { name, coach, time, duration, capacity, days }));
+    loadDemoInventory();
   }
 
   /* ───────── Acciones (data-action) ───────── */
@@ -658,6 +673,354 @@
     },
     'newm-plan': (el) => { const o = el.selectedOptions[0]; el.form.amount.value = o && o.dataset.price ? o.dataset.price : 0; },
   };
+
+  /* ───────── Inventario y ventas ───────── */
+  const CATEGORIES = ['Suplementos', 'Ropa', 'Accesorios', 'Bebidas y snacks', 'Otros'];
+  const prodLabel = Core.productLabel;
+  const saleNo = (s) => 'VT-' + String(s.no || 0).padStart(4, '0');
+  const MOVE_TYPES = { entrada: ['Entrada', 'ok'], venta: ['Venta', 'mute'], ajuste: ['Ajuste', 'warn'], anulacion: ['Anulación', 'warn'] };
+
+  const stockBadge = (p) => {
+    const s = Core.stockStatus(p);
+    return s === 'agotado' ? '<span class="badge bad">Agotado</span>' : s === 'bajo' ? '<span class="badge warn">Stock bajo</span>' : '<span class="badge ok">Disponible</span>';
+  };
+
+  /** Cambia el stock y deja el rastro en el historial de movimientos. qty con signo. */
+  function addMovement(p, type, qty, note, dateISO) {
+    p.stock = (Number(p.stock) || 0) + qty;
+    Store.upsert('products', p);
+    Store.upsert('movements', { productId: p.id, productName: prodLabel(p), type, qty, date: dateISO || Core.today(), time: Core.nowTime(), note: note || '' });
+  }
+
+  function registerSale(o) {
+    const m = o.memberId ? Store.get('members', o.memberId) : null;
+    const lines = o.items.map((it) => {
+      const p = Store.get('products', it.productId);
+      return { productId: p.id, name: prodLabel(p), qty: it.qty, price: it.price, cost: p.cost || 0 };
+    });
+    const no = Store.list('sales').reduce((mx, s) => Math.max(mx, s.no || 0), 0) + 1;
+    const sale = Store.upsert('sales', {
+      no, date: o.date, memberId: m ? m.id : '', customer: m ? m.name : 'Mostrador', items: lines,
+      total: Core.saleTotal(lines), method: o.method, note: o.note || '',
+    });
+    lines.forEach((l) => addMovement(Store.get('products', l.productId), 'venta', -l.qty, 'Venta ' + saleNo(sale), o.date));
+    return sale;
+  }
+
+  const saleSummary = (s) => s.items.map((i) => i.qty + '× ' + i.name).join(', ');
+
+  /* ── Vista principal ── */
+  function viewInventory() {
+    const tabs = [['productos', 'Productos'], ['ventas', 'Ventas'], ['movimientos', 'Movimientos']];
+    view().innerHTML = `
+      <header class="page-head"><div><h1>Inventario y ventas</h1><p class="muted">Suplementos, ropa, accesorios y más.</p></div>
+        <div class="actions"><button class="btn" data-action="prod-new">+ Producto</button><button class="btn primary" data-action="sale-new">+ Nueva venta</button></div></header>
+      <div class="chips tabs">${tabs.map(([v, l]) => `<button type="button" class="chip ${ui.invTab === v ? 'on' : ''}" data-action="inv-tab" data-v="${v}">${l}</button>`).join('')}</div>
+      <div id="inv-body"></div>`;
+    renderInvBody();
+  }
+
+  function renderInvBody() {
+    const body = $('#inv-body');
+    if (ui.invTab === 'ventas') body.innerHTML = invSalesTab();
+    else if (ui.invTab === 'movimientos') body.innerHTML = invMovesTab();
+    else { body.innerHTML = invProductsTab(); renderInvTable(); }
+  }
+
+  function invProductsTab() {
+    const act = Store.list('products').filter((p) => p.active);
+    const units = act.reduce((a, p) => a + p.stock, 0);
+    const costVal = act.reduce((a, p) => a + p.stock * (p.cost || 0), 0);
+    const saleVal = act.reduce((a, p) => a + p.stock * p.price, 0);
+    const low = act.filter((p) => Core.stockStatus(p) !== 'ok').length;
+    const k = (l, v, sub) => `<div class="kpi"><span class="kpi-label">${l}</span><strong class="kpi-value">${v}</strong><span class="kpi-sub">${sub}</span></div>`;
+    return `
+      <section class="kpis small tight">
+        ${k('Productos', act.length, 'activos en catálogo')}
+        ${k('Unidades en stock', units, 'sumando todos los productos')}
+        ${k('Valor al costo', money(costVal), 'lo que invertiste')}
+        ${k('Valor de venta', money(saleVal), 'si vendes todo')}
+        ${k('Por reponer', low, 'agotados o con stock bajo')}
+      </section>
+      <div class="toolbar">
+        <input id="inv-q" class="input" type="search" placeholder="Buscar producto, talla, sabor o código…" value="${esc(ui.invQ)}" data-oninput="inv-search">
+        <div class="chips">${['all'].concat(CATEGORIES).map((c) => `<button type="button" class="chip ${ui.invCat === c ? 'on' : ''}" data-action="inv-cat" data-v="${esc(c)}">${c === 'all' ? 'Todo' : esc(c)}</button>`).join('')}</div>
+      </div>
+      <div class="card table-wrap" id="inv-table"></div>`;
+  }
+
+  function filteredProducts() {
+    const q = Core.normalizeText(ui.invQ).trim();
+    return Store.list('products').filter((p) => {
+      if (ui.invCat !== 'all' && p.category !== ui.invCat) return false;
+      return !q || Core.normalizeText([p.name, p.variant, p.sku, p.category].join(' ')).includes(q);
+    }).sort((a, b) => prodLabel(a).localeCompare(prodLabel(b), 'es'));
+  }
+
+  function renderInvTable() {
+    const box = $('#inv-table');
+    if (!box) return;
+    const rows = filteredProducts();
+    box.innerHTML = rows.length ? `<table class="table">
+      <thead><tr><th>Producto</th><th class="hide-sm">Categoría</th><th class="right hide-sm">Precio</th><th>Stock</th><th class="right"></th></tr></thead>
+      <tbody>${rows.map((p) => `<tr class="clickable" data-action="prod-view" data-id="${p.id}">
+        <td><strong>${esc(p.name)}</strong>${p.variant ? `<span class="muted small block">${esc(p.variant)}</span>` : ''}<span class="show-sm muted small">${money(p.price)}</span></td>
+        <td class="hide-sm">${esc(p.category)}</td>
+        <td class="right nowrap hide-sm">${money(p.price)}</td>
+        <td><strong>${p.stock}</strong> ${p.active ? stockBadge(p) : '<span class="badge mute">Inactivo</span>'}</td>
+        <td class="right">${p.active && p.stock > 0 ? `<button class="btn sm" data-action="sale-new" data-id="${p.id}">Vender</button>` : ''}</td>
+      </tr>`).join('')}</tbody></table>` : empty(Store.list('products').length ? 'Ningún producto coincide con la búsqueda.' : 'Aún no hay productos. Crea el primero con “+ Producto”.');
+  }
+
+  function invSalesTab() {
+    const sales = Store.list('sales').filter((s) => s.date.startsWith(ui.saleMonth)).sort((a, b) => b.date.localeCompare(a.date) || (b.no || 0) - (a.no || 0));
+    const total = sales.reduce((a, s) => a + s.total, 0);
+    const profit = sales.reduce((a, s) => a + s.items.reduce((x, i) => x + i.qty * (i.price - (i.cost || 0)), 0), 0);
+    return `
+      <div class="toolbar"><input class="input month" type="month" value="${esc(ui.saleMonth)}" data-onchange="sale-month" aria-label="Mes"></div>
+      <section class="kpis small">
+        <div class="kpi"><span class="kpi-label">Ventas del mes</span><strong class="kpi-value">${money(total)}</strong><span class="kpi-sub">${plural(sales.length, 'venta', 'ventas')}</span></div>
+        <div class="kpi"><span class="kpi-label">Ganancia estimada</span><strong class="kpi-value">${money(profit)}</strong><span class="kpi-sub">precio − costo</span></div>
+      </section>
+      <div class="card table-wrap">${sales.length ? `<table class="table">
+        <thead><tr><th>Fecha</th><th>Cliente</th><th class="hide-sm">Productos</th><th class="hide-sm">Método</th><th class="right">Total</th><th></th></tr></thead>
+        <tbody>${sales.map((s) => `<tr>
+          <td>${esc(date(s.date))}<span class="muted small block nowrap">${esc(saleNo(s))}</span></td>
+          <td>${esc(s.customer)}<span class="show-sm muted small">${esc(saleSummary(s))}</span></td>
+          <td class="hide-sm">${esc(saleSummary(s))}</td><td class="hide-sm">${esc(s.method)}</td>
+          <td class="right nowrap"><strong>${money(s.total)}</strong></td>
+          <td class="right"><button class="btn sm" data-action="sale-receipt" data-id="${s.id}">Recibo</button></td></tr>`).join('')}</tbody></table>` : empty('No hay ventas en este mes.')}</div>`;
+  }
+
+  function invMovesTab() {
+    const moves = Store.list('movements').sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 100);
+    return `<div class="card table-wrap">${moves.length ? `<table class="table">
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th class="right">Cant.</th><th class="hide-sm">Nota</th></tr></thead>
+      <tbody>${moves.map((m) => { const t = MOVE_TYPES[m.type] || [m.type, 'mute']; return `<tr>
+        <td class="nowrap">${esc(date(m.date))}<span class="muted small block">${esc(m.time || '')}</span></td>
+        <td>${esc(m.productName)}</td><td><span class="badge ${t[1]}">${t[0]}</span></td>
+        <td class="right nowrap"><strong>${m.qty > 0 ? '+' : ''}${m.qty}</strong></td><td class="hide-sm muted">${esc(m.note || '')}</td></tr>`; }).join('')}</tbody></table>
+      <p class="muted small more">Se muestran los últimos 100 movimientos.</p>` : empty('Todavía no hay movimientos de inventario.')}</div>`;
+  }
+
+  /* ── Producto ── */
+  function productForm(p) {
+    const isNew = !p;
+    p = p || { category: CATEGORIES[0], minStock: 3, active: true };
+    UI.form(isNew ? 'Nuevo producto' : 'Editar producto', `
+      ${field('Nombre *', `<input name="name" required maxlength="60" value="${esc(p.name || '')}" placeholder="Ej. Proteína Whey 2 lb, Camiseta Tigre">`)}
+      <div class="two">
+        ${field('Variante (talla, sabor…)', `<input name="variant" maxlength="30" value="${esc(p.variant || '')}" placeholder="Ej. Talla M, Chocolate">`)}
+        ${field('Categoría', `<select name="category">${CATEGORIES.map((c) => `<option ${c === p.category ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
+      </div>
+      <div class="two">
+        ${field('Precio de venta *', `<input name="price" type="number" required min="0" step="50" value="${esc(p.price == null ? '' : p.price)}">`)}
+        ${field('Costo (lo que pagas)', `<input name="cost" type="number" min="0" step="50" value="${esc(p.cost == null ? '' : p.cost)}">`)}
+      </div>
+      <div class="two">
+        ${isNew ? field('Stock inicial', '<input name="stock" type="number" min="0" step="1" value="0">') : ''}
+        ${field('Avisar cuando queden', `<input name="minStock" type="number" min="0" step="1" value="${esc(p.minStock)}">`)}
+      </div>
+      ${field('Código o referencia (opcional)', `<input name="sku" maxlength="30" value="${esc(p.sku || '')}">`)}
+      ${isNew ? '' : `<label class="check"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}> Producto activo (disponible para vender)</label>`}`, (d, dlg, fd) => {
+      const same = Store.list('products').some((x) => x.id !== p.id && Core.normalizeText(prodLabel(x)) === Core.normalizeText(prodLabel(d)));
+      if (same) { toast('Ya existe un producto con ese nombre y variante.', 'bad'); return false; }
+      const rec = Object.assign({}, p, { name: d.name, variant: d.variant, category: d.category, sku: d.sku, price: Number(d.price) || 0, cost: Number(d.cost) || 0, minStock: parseInt(d.minStock, 10) || 0 });
+      if (isNew) { rec.stock = 0; rec.active = true; } else rec.active = fd.has('active');
+      const saved = Store.upsert('products', rec);
+      const initial = isNew ? parseInt(d.stock, 10) || 0 : 0;
+      if (initial > 0) addMovement(saved, 'entrada', initial, 'Stock inicial');
+      toast(isNew ? 'Producto creado.' : 'Producto actualizado.');
+      render();
+    });
+  }
+
+  function openProduct(id) {
+    const p = Store.get('products', id);
+    if (!p) return;
+    const moves = Store.list('movements').filter((m) => m.productId === id).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 8);
+    const info = (l, v) => `<div><dt>${l}</dt><dd>${v === '' || v == null ? '—' : esc(v)}</dd></div>`;
+    UI.modal(prodLabel(p), `
+      <div class="member-head">${p.active ? stockBadge(p) : '<span class="badge mute">Inactivo</span>'}<span class="muted">Stock actual: <strong>${p.stock}</strong></span></div>
+      <div class="btn-row no-print">
+        ${p.active && p.stock > 0 ? `<button class="btn primary" data-action="sale-new" data-id="${p.id}">Vender</button>` : ''}
+        <button class="btn ${p.active && p.stock > 0 ? '' : 'primary'}" data-action="stock-in" data-id="${p.id}">Entrada de mercancía</button>
+        <button class="btn" data-action="stock-adjust" data-id="${p.id}">Ajustar stock</button>
+        <button class="btn" data-action="prod-edit" data-id="${p.id}">Editar</button>
+        <button class="btn danger" data-action="prod-del" data-id="${p.id}">Eliminar</button>
+      </div>
+      <dl class="info">
+        ${info('Categoría', p.category)}${info('Código', p.sku)}${info('Precio de venta', money(p.price))}
+        ${info('Costo', p.cost ? money(p.cost) : '')}${info('Ganancia por unidad', p.cost ? money(p.price - p.cost) : '')}${info('Avisar con', p.minStock + ' uds.')}
+      </dl>
+      <h4>Últimos movimientos</h4>
+      ${moves.length ? `<table class="table compact"><tbody>${moves.map((m) => { const t = MOVE_TYPES[m.type] || [m.type, 'mute']; return `<tr><td class="nowrap">${esc(date(m.date))}</td><td><span class="badge ${t[1]}">${t[0]}</span></td><td class="right"><strong>${m.qty > 0 ? '+' : ''}${m.qty}</strong></td><td class="muted small">${esc(m.note || '')}</td></tr>`; }).join('')}</tbody></table>` : empty('Sin movimientos.')}`, { wide: true });
+  }
+
+  function stockForm(p, mode) {
+    const isIn = mode === 'entrada';
+    UI.form(isIn ? 'Entrada de mercancía' : 'Ajustar stock', `
+      <p class="muted">${esc(prodLabel(p))} · stock actual: <strong>${p.stock}</strong></p>
+      ${isIn
+        ? field('Cantidad que ingresa *', '<input name="qty" type="number" required min="1" step="1" value="1">') + field('Costo unitario (opcional: actualiza el costo del producto)', `<input name="cost" type="number" min="0" step="50" value="${esc(p.cost || '')}">`)
+        : field('Conteo real en el inventario *', `<input name="count" type="number" required min="0" step="1" value="${p.stock}">`)}
+      ${field(isIn ? 'Nota (proveedor, factura…)' : 'Motivo (conteo, daño, pérdida…)', '<input name="note" maxlength="120">')}`, (d) => {
+      const cur = Store.get('products', p.id);
+      if (isIn) {
+        const q = parseInt(d.qty, 10);
+        if (!(q > 0)) return false;
+        if (d.cost !== '') cur.cost = Number(d.cost) || 0;
+        addMovement(cur, 'entrada', q, d.note);
+      } else {
+        const c = parseInt(d.count, 10);
+        if (!(c >= 0)) return false;
+        const diff = c - cur.stock;
+        if (diff === 0) { toast('El stock ya coincide con ese conteo.'); return; }
+        addMovement(cur, 'ajuste', diff, d.note || 'Ajuste de inventario');
+      }
+      toast('Stock actualizado.');
+      render();
+    });
+  }
+
+  /* ── Venta ── */
+  const saleProducts = () => Store.list('products').filter((p) => p.active && p.stock > 0).sort((a, b) => prodLabel(a).localeCompare(prodLabel(b), 'es'));
+
+  function saleRowHtml(selId) {
+    const list = saleProducts();
+    const sel = list.find((p) => p.id === selId);
+    return `<div class="sale-row">
+      <select name="p" aria-label="Producto" data-onchange="sale-pick"><option value="">Elige un producto…</option>${list.map((p) => `<option value="${p.id}" data-price="${p.price}" ${p.id === selId ? 'selected' : ''}>${esc(prodLabel(p))} · ${p.stock} disp. · ${money(p.price)}</option>`).join('')}</select>
+      <input name="q" type="number" min="1" step="1" value="1" aria-label="Cantidad" title="Cantidad" data-oninput="sale-calc">
+      <input name="pr" type="number" min="0" step="50" value="${sel ? sel.price : 0}" aria-label="Precio unitario" title="Precio unitario" data-oninput="sale-calc">
+      <button type="button" class="icon-btn" aria-label="Quitar producto" data-action="sale-delrow">✕</button>
+    </div>`;
+  }
+
+  function calcSaleTotal(f) {
+    if (!f) return;
+    let sum = 0;
+    f.querySelectorAll('.sale-row').forEach((r) => { if (r.querySelector('[name=p]').value) sum += (Number(r.querySelector('[name=q]').value) || 0) * (Number(r.querySelector('[name=pr]').value) || 0); });
+    const out = f.querySelector('#sale-total');
+    if (out) out.textContent = money(sum);
+  }
+
+  function saleForm(presetId) {
+    if (!saleProducts().length) { toast('No hay productos con stock para vender.', 'bad'); return; }
+    const members = Store.list('members').sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    const dlg = UI.form('Nueva venta', `
+      ${field('Cliente', `<select name="memberId"><option value="">Venta de mostrador (sin socio)</option>${members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>`)}
+      <fieldset class="fieldset"><legend>Productos (cantidad y precio unitario)</legend>
+        <div id="sale-rows">${saleRowHtml(presetId)}</div>
+        <button type="button" class="btn sm" data-action="sale-addrow">+ Agregar otro producto</button>
+        <div class="sale-total"><span>Total</span><strong id="sale-total">$ 0</strong></div>
+      </fieldset>
+      <div class="two">
+        ${field('Método de pago', `<select name="method">${methodOptions('Efectivo')}</select>`)}
+        ${field('Fecha', `<input name="date" type="date" required value="${Core.today()}">`)}
+      </div>
+      ${field('Nota (opcional)', '<input name="note" maxlength="120">')}`, (d, dlg2, fd) => {
+      const ps = fd.getAll('p'), qs = fd.getAll('q'), prs = fd.getAll('pr');
+      const items = [];
+      ps.forEach((id, i) => { if (id) items.push({ productId: id, qty: Number(qs[i]), price: Number(prs[i]) }); });
+      if (!items.length) { toast('Agrega al menos un producto.', 'bad'); return false; }
+      const err = Core.validateSale(items, Store.list('products'));
+      if (err) { toast(err, 'bad'); return false; }
+      const sale = registerSale({ items, date: d.date, method: d.method, memberId: d.memberId, note: d.note });
+      toast('Venta registrada.');
+      render();
+      setTimeout(() => openSaleReceipt(sale.id), 150);
+    }, { wide: true });
+    calcSaleTotal(dlg.querySelector('form'));
+  }
+
+  function openSaleReceipt(id) {
+    const s = Store.get('sales', id);
+    if (!s) return;
+    UI.modal('Recibo de venta', `
+      <div class="receipt">
+        <div class="receipt-head"><img src="assets/logo-sm.png" alt="" width="64"><div><strong>${esc(settings().gymName)}</strong><span>Recibo de venta</span></div><div class="receipt-no">N.º ${esc(saleNo(s))}</div></div>
+        <dl class="info one">
+          <div><dt>Cliente</dt><dd>${esc(s.customer)}</dd></div>
+          <div><dt>Fecha</dt><dd>${esc(date(s.date))} · ${esc(s.method)}</dd></div>
+        </dl>
+        <table class="receipt-items"><tbody>${s.items.map((i) => `<tr><td>${i.qty} × ${esc(i.name)}</td><td class="right">${money(i.qty * i.price)}</td></tr>`).join('')}</tbody></table>
+        ${s.note ? `<p class="muted small">Nota: ${esc(s.note)}</p>` : ''}
+        <div class="receipt-total"><span>Total pagado</span><strong>${money(s.total)}</strong></div>
+        <p class="muted small center">¡Gracias por tu compra! 🐯</p>
+      </div>
+      <div class="form-actions no-print"><button class="btn danger" data-action="sale-del" data-id="${s.id}">Anular venta</button><button class="btn" data-action="close">Cerrar</button><button class="btn primary" data-action="print">Imprimir</button></div>`);
+  }
+
+  /* ── Datos de ejemplo ── */
+  function loadDemoInventory() {
+    const t = Core.today();
+    const mk = (name, variant, category, price, cost, stock, min) => {
+      const p = Store.upsert('products', { name, variant, category, sku: '', price, cost, minStock: min, stock: 0, active: true });
+      addMovement(p, 'entrada', stock, 'Stock inicial', Core.addDays(t, -20));
+      return p;
+    };
+    const whey = mk('Proteína Whey 2 lb', '', 'Suplementos', 145000, 98000, 12, 4);
+    const crea = mk('Creatina 300 g', '', 'Suplementos', 85000, 52000, 8, 3);
+    const pre = mk('Pre-entreno', '', 'Suplementos', 95000, 60000, 4, 3);
+    const barra = mk('Barra de proteína', '', 'Bebidas y snacks', 8000, 4500, 12, 6);
+    const agua = mk('Agua 600 ml', '', 'Bebidas y snacks', 3500, 1800, 40, 10);
+    const camS = mk('Camiseta Tigre', 'Talla S', 'Ropa', 55000, 28000, 2, 3);
+    const camM = mk('Camiseta Tigre', 'Talla M', 'Ropa', 55000, 28000, 10, 3);
+    const camL = mk('Camiseta Tigre', 'Talla L', 'Ropa', 55000, 28000, 10, 3);
+    mk('Camiseta Tigre', 'Talla XL', 'Ropa', 55000, 28000, 5, 3);
+    mk('Gorra Tigre de Hierro', '', 'Accesorios', 35000, 15000, 8, 3);
+    const shaker = mk('Shaker 600 ml', '', 'Accesorios', 25000, 10000, 15, 5);
+    const first = Store.list('members')[0];
+    const sell = (days, items, method, memberId) => registerSale({ date: Core.addDays(t, -days), method, memberId: memberId || '', items: items.map(([p, qty]) => ({ productId: p.id, qty, price: p.price })) });
+    sell(6, [[whey, 1], [shaker, 1]], 'Efectivo');
+    sell(4, [[camM, 1]], 'Nequi', first && first.id);
+    sell(3, [[agua, 3], [barra, 2]], 'Efectivo');
+    sell(2, [[crea, 1]], 'Transferencia');
+    sell(1, [[camL, 2], [camS, 2]], 'Daviplata');
+    sell(0, [[pre, 2], [agua, 2]], 'Efectivo');
+  }
+
+  Object.assign(actions, {
+    'inv-tab': (d) => { ui.invTab = d.v; viewInventory(); },
+    'inv-cat': (d) => { ui.invCat = d.v; renderInvBody(); },
+    'prod-new': () => productForm(null),
+    'prod-view': (d) => openProduct(d.id),
+    'prod-edit': (d, el) => { closeDlg(el); productForm(Store.get('products', d.id)); },
+    'prod-del': (d, el) => {
+      const p = Store.get('products', d.id);
+      if (!confirm(`¿Eliminar “${prodLabel(p)}”? Las ventas y movimientos anteriores conservan su nombre. Si solo quieres dejar de venderlo, mejor desactívalo desde Editar.`)) return;
+      Store.remove('products', d.id); closeDlg(el); toast('Producto eliminado.'); render();
+    },
+    'stock-in': (d, el) => { closeDlg(el); stockForm(Store.get('products', d.id), 'entrada'); },
+    'stock-adjust': (d, el) => { closeDlg(el); stockForm(Store.get('products', d.id), 'ajuste'); },
+    'sale-new': (d, el) => { closeDlg(el); saleForm(d.id); },
+    'sale-addrow': (d, el) => { const f = el.closest('form'); $('#sale-rows', f).insertAdjacentHTML('beforeend', saleRowHtml('')); calcSaleTotal(f); },
+    'sale-delrow': (d, el) => {
+      const f = el.closest('form'), rows = f.querySelectorAll('.sale-row');
+      if (rows.length > 1) el.closest('.sale-row').remove();
+      else { rows[0].querySelector('[name=p]').value = ''; rows[0].querySelector('[name=q]').value = 1; rows[0].querySelector('[name=pr]').value = 0; }
+      calcSaleTotal(f);
+    },
+    'sale-receipt': (d) => openSaleReceipt(d.id),
+    'sale-del': (d, el) => {
+      const s = Store.get('sales', d.id);
+      if (!confirm(`¿Anular la venta ${saleNo(s)} por ${money(s.total)}? Los productos vuelven al inventario.`)) return;
+      s.items.forEach((i) => { const p = Store.get('products', i.productId); if (p) addMovement(p, 'anulacion', i.qty, 'Anulación ' + saleNo(s)); });
+      Store.remove('sales', d.id);
+      closeDlg(el); toast('Venta anulada.'); render();
+    },
+    'csv-products': () => UI.download(`inventario-${Core.today()}.csv`, UI.csv([['Producto', 'Variante', 'Categoría', 'Código', 'Precio', 'Costo', 'Stock', 'Stock mínimo', 'Activo']].concat(Store.list('products').sort((a, b) => prodLabel(a).localeCompare(prodLabel(b), 'es')).map((p) => [p.name, p.variant, p.category, p.sku, p.price, p.cost, p.stock, p.minStock, p.active ? 'Sí' : 'No']))), 'text/csv;charset=utf-8'),
+    'csv-sales': () => UI.download(`ventas-${Core.today()}.csv`, UI.csv([['N.º', 'Fecha', 'Cliente', 'Productos', 'Método', 'Total', 'Nota']].concat(Store.list('sales').sort((a, b) => a.date.localeCompare(b.date)).map((s) => [saleNo(s), s.date, s.customer, saleSummary(s), s.method, s.total, s.note]))), 'text/csv;charset=utf-8'),
+  });
+  Object.assign(inputs, {
+    'inv-search': (el) => { ui.invQ = el.value; renderInvTable(); },
+    'sale-calc': (el) => calcSaleTotal(el.form),
+  });
+  Object.assign(changes, {
+    'sale-pick': (el) => { const o = el.selectedOptions[0]; if (o && o.dataset.price) el.closest('.sale-row').querySelector('[name=pr]').value = o.dataset.price; calcSaleTotal(el.form); },
+    'sale-month': (el) => { if (el.value) { ui.saleMonth = el.value; renderInvBody(); } },
+  });
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');

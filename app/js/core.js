@@ -68,7 +68,41 @@
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
 
+  /* ── Inventario ── */
+  const productLabel = (p) => p.name + (p.variant ? ' · ' + p.variant : '');
+
+  /** 'agotado' (0 o menos), 'bajo' (en o por debajo del mínimo) u 'ok'. */
+  function stockStatus(p) {
+    const stock = Number(p.stock) || 0;
+    if (stock <= 0) return 'agotado';
+    if (stock <= (Number(p.minStock) || 0)) return 'bajo';
+    return 'ok';
+  }
+
+  /** Total de una venta: suma de cantidad × precio de cada línea. */
+  function saleTotal(items) {
+    return items.reduce((a, it) => a + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+  }
+
+  /** Devuelve '' si la venta es válida o un mensaje de error. Suma las líneas repetidas del mismo producto. */
+  function validateSale(items, products) {
+    const need = {};
+    for (const it of items) {
+      if (!Number.isInteger(it.qty) || it.qty < 1) return 'La cantidad debe ser un número entero mayor a 0.';
+      if (!(Number(it.price) >= 0)) return 'El precio no es válido.';
+      need[it.productId] = (need[it.productId] || 0) + it.qty;
+    }
+    for (const id of Object.keys(need)) {
+      const p = products.find((x) => x.id === id);
+      if (!p) return 'Un producto de la venta ya no existe.';
+      const stock = Number(p.stock) || 0;
+      if (need[id] > stock) return 'No hay suficiente stock de ' + productLabel(p) + ' (disponible: ' + stock + ').';
+    }
+    return '';
+  }
+
   return {
+    productLabel, stockStatus, saleTotal, validateSale,
     toISO, parse, today, nowTime, addDays, diffDays,
     memberStatus, paymentPeriod, lastMonths, lastDays,
     isBirthday, normalizePhone, whatsappLink, normalizeText,

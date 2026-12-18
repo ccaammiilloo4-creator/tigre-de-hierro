@@ -1,7 +1,7 @@
 /* Tigre de Hierro — almacenamiento local (localStorage) */
 const Store = (function () {
   const KEY = 'tigre-de-hierro:v1';
-  const COLLECTIONS = ['plans', 'members', 'payments', 'attendance', 'classes'];
+  const COLLECTIONS = ['plans', 'members', 'payments', 'attendance', 'classes', 'products', 'sales', 'movements'];
 
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -21,7 +21,7 @@ const Store = (function () {
     return {
       version: 1,
       settings: { gymName: 'Tigre de Hierro', reminderDays: 5, countryCode: '57' },
-      plans: defaultPlans(), members: [], payments: [], attendance: [], classes: [],
+      plans: defaultPlans(), members: [], payments: [], attendance: [], classes: [], products: [], sales: [], movements: [],
     };
   }
 
