@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+*.log
+
+# Datos personales de socios: nunca subir respaldos ni exportaciones
+*respaldo*.json
+*.csv
+backups/

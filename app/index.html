@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tigre de Hierro · Gestión</title>
+  <meta name="description" content="Sistema de gestión del gimnasio Tigre de Hierro: socios, pagos, asistencia, planes y clases.">
+  <meta name="theme-color" content="#0a0a0a">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar"><img src="assets/favicon.png" alt=""><strong>Tigre de Hierro</strong></header>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#/dashboard" aria-label="Tigre de Hierro — inicio"><img src="assets/logo-sm.png" alt="Tigre de Hierro"></a>
+      <nav id="nav" class="nav" aria-label="Principal"></nav>
+      <p class="side-foot">Los datos se guardan en este equipo. Haz respaldos en Ajustes.</p>
+    </aside>
+    <main id="view" class="main" tabindex="-1"></main>
+  </div>
+  <noscript><p style="padding:2rem;color:#fff">Esta aplicación necesita JavaScript.</p></noscript>
+  <script src="js/core.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
